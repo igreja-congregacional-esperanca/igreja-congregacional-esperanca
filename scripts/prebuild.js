@@ -5,30 +5,17 @@ const fs = require('fs');
 const path = require('path');
 const ROOT = path.join(__dirname, '..');
 const CHANNEL_ID = 'UCSQl8zLsF2-LWAIQu01Ua6A';
-const FEED = `https://www.youtube.com/feeds/videos.xml?channel_id=${CHANNEL_ID}`;
 const ID = /^[A-Za-z0-9_-]{11}$/;
 
-const decode = (v) => String(v || '').replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (m, e) => {
-  const k = e.toLowerCase();
-  if (k === 'amp') return '&'; if (k === 'lt') return '<'; if (k === 'gt') return '>'; if (k === 'quot') return '"'; if (k === 'apos') return "'";
-  try { return String.fromCodePoint(k[1] === 'x' ? parseInt(k.slice(2), 16) : parseInt(k.slice(1), 10)); } catch (_) { return m; }
-});
-const tag = (xml, t) => { const m = xml.match(new RegExp(`<${t}\\b[^>]*>([\\s\\S]*?)</${t}>`, 'i')); return m ? decode(m[1].trim()) : ''; };
 const get = (url) => fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(10000) });
 
 (async () => {
   try {
-    const res = await get(FEED).catch(() => null);
-    const xml = res && res.ok ? await res.text() : '';
-    let videos = (xml.match(/<entry[\s>][\s\S]*?<\/entry>/gi) || []).map((e) => ({ id: tag(e, 'yt:videoId'), title: tag(e, 'title'), publishedAt: tag(e, 'published') }))
-      .filter((v) => ID.test(v.id) && v.title && Number.isFinite(Date.parse(v.publishedAt)))
-      .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt)).slice(0, 6);
-    if (!videos.length) {
-      console.warn('prebuild: feed indisponível, lendo as páginas do canal');
-      // Mantém a data exata dos vídeos já conhecidos; a idade relativa envelheceria na página estática.
-      const known = new Map(JSON.parse(fs.readFileSync(path.join(ROOT, 'content/videos.json'), 'utf8')).map((v) => [v.id, v.publishedAt]));
-      videos = (await require('../api/youtube.js').fetchChannelVideos()).map((v) => ({ id: v.id, title: v.title, publishedAt: known.get(v.id) || null }));
-    }
+    // Mantém a data exata dos vídeos já conhecidos quando o feed não a informa.
+    const known = new Map(JSON.parse(fs.readFileSync(path.join(ROOT, 'content/videos.json'), 'utf8')).map((v) => [v.id, v.publishedAt]));
+    const videos = (await require('../api/youtube.js').fetchVideos())
+      .map((v) => ({ id: v.id, title: v.title, publishedAt: v.publishedAt || known.get(v.id) || null }))
+      .filter((v) => ID.test(v.id) && v.title);
     if (!videos.length) throw new Error('canal sem vídeos');
     fs.writeFileSync(path.join(ROOT, 'content/videos.json'), JSON.stringify(videos, null, 2) + '\n');
     console.log(`prebuild: ${videos.length} vídeos atualizados`);

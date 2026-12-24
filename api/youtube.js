@@ -3,6 +3,7 @@ const CHANNEL_LIVE_URL = 'https://www.youtube.com/@IECConjuntoEsperan%C3%A7a/liv
 const FEED_URL = `https://www.youtube.com/feeds/videos.xml?channel_id=${CHANNEL_ID}`;
 const VIDEO_ID_PATTERN = /^[A-Za-z0-9_-]{11}$/;
 const REQUEST_TIMEOUT_MS = 9000;
+const MAX_VIDEOS = 30; // a página /videos/ mostra todos; a inicial, só os 6 primeiros
 
 function decodeXml(value) {
   return String(value || '').replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (match, entity) => {
@@ -37,7 +38,7 @@ function parseFeed(xml) {
       url: `https://www.youtube.com/watch?v=${id}`,
       thumbnail: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`
     };
-  }).filter(Boolean).sort((a, b) => Date.parse(b.publishedAt || 0) - Date.parse(a.publishedAt || 0)).slice(0, 6);
+  }).filter(Boolean).sort((a, b) => Date.parse(b.publishedAt || 0) - Date.parse(a.publishedAt || 0)).slice(0, MAX_VIDEOS);
 }
 
 function readText(value) {
@@ -188,19 +189,22 @@ async function fetchChannelVideos() {
   return pages.flatMap((page) => (page.status === 'fulfilled' ? parseChannelPage(page.value) : []))
     .sort((a, b) => a.age - b.age)
     .filter((video) => !seen.has(video.id) && seen.add(video.id))
-    .slice(0, 6)
+    .slice(0, MAX_VIDEOS)
     .map(({ age, ...video }) => video);
 }
 
-// Feed RSS primeiro (traz a data exata); páginas do canal se ele falhar ou vier vazio.
+// As páginas do canal trazem mais vídeos; o feed RSS (só 15, e às vezes fora do ar) traz a data exata.
 async function fetchVideos() {
-  try {
-    const videos = parseFeed(await fetchText(FEED_URL, 'application/atom+xml,application/xml,text/xml;q=0.9,*/*;q=0.8'));
-    if (videos.length) return videos;
-  } catch (_error) { /* usa a reserva */ }
-  const videos = await fetchChannelVideos();
-  if (!videos.length) throw new Error('Não foi possível obter os vídeos do canal.');
-  return videos;
+  const [channel, feed] = await Promise.allSettled([
+    fetchChannelVideos(),
+    fetchText(FEED_URL, 'application/atom+xml,application/xml,text/xml;q=0.9,*/*;q=0.8').then(parseFeed)
+  ]);
+  const fromChannel = channel.status === 'fulfilled' ? channel.value : [];
+  const fromFeed = feed.status === 'fulfilled' ? feed.value : [];
+  if (!fromChannel.length && !fromFeed.length) throw new Error('Não foi possível obter os vídeos do canal.');
+  if (!fromChannel.length) return fromFeed;
+  const dates = new Map(fromFeed.map((v) => [v.id, v.publishedAt]));
+  return fromChannel.map((v) => ({ ...v, publishedAt: dates.get(v.id) || null }));
 }
 
 async function fetchLiveWithApiKey(apiKey) {
@@ -300,4 +304,4 @@ module.exports = async function youtubeHandler(req, res) {
   }, liveCache);
 };
 
-module.exports.fetchChannelVideos = fetchChannelVideos;
+module.exports.fetchVideos = fetchVideos;

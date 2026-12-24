@@ -31,6 +31,7 @@ O conteúdo de Mateus 11.28 aparece numa seção própria como **Texto-base da i
 
 ## Recursos do site
 
+- **Vídeos:** a lista vem do feed RSS do YouTube; se o feed falhar, vem das abas "Ao vivo" e "Vídeos" do canal (sem data exata, mostra "Transmitido há …"). A variável opcional `YOUTUBE_API_KEY` vale só para a transmissão ao vivo.
 - **Fim de cada devocional:** botão de compartilhar no WhatsApp (precisa de `SITE_URL`), anterior e próximo, convite aos cultos (tirado de `content/eventos.json`, eventos com `agenda`) e "Leia também" (mesma categoria primeiro, depois os mais recentes). Tudo é gerado no build.
 - **Busca nos devocionais** (`/devocionais/`): caixa de busca que ignora acentos e maiúsculas, exige todos os termos digitados e procura no título, categoria, autor, referência e texto. Combina com o filtro de categoria. O índice `busca.json` é gerado no build e só é baixado quando a pessoa começa a digitar; sem JavaScript a caixa não aparece e a lista continua completa. Nada a configurar: um novo devocional entra na busca sozinho.
 - **RSS** (`/feed.xml`): os 20 devocionais mais recentes, gerado a cada build (precisa de `SITE_URL`, porque o RSS exige endereços absolutos). Há um link na página de devocionais e a indicação automática no `<head>` para leitores de feed.

@@ -158,6 +158,51 @@ async function fetchText(url, accept) {
   }
 }
 
+// Reserva para quando o feed RSS do YouTube falha: lê as abas "Ao vivo" e "Vídeos" do canal.
+// Essas páginas só trazem a idade ("há 3 dias"), não a data exata, por isso publishedAt fica nulo.
+const CHANNEL_BASE_URL = CHANNEL_LIVE_URL.replace(/\/live$/, '');
+const AGE_SECONDS = { segundo: 1, minuto: 60, hora: 3600, dia: 86400, sem: 604800, mês: 2592000, mes: 2592000, ano: 31536000 };
+
+function modelAge(model) {
+  const text = JSON.stringify(model.metadata || model.publishedTimeText || {});
+  const match = text.match(/(Transmitido há|há) (\d+) (segundo|minuto|hora|dia|sem|mês|mes|ano)[^"]*/i);
+  return match ? { label: match[0].charAt(0).toUpperCase() + match[0].slice(1), seconds: Number(match[2]) * AGE_SECONDS[match[3].toLowerCase()] } : null;
+}
+
+function parseChannelPage(html) {
+  const data = extractInitialData(html);
+  if (!data) return [];
+  const models = [];
+  collectVideoModels(data, models, new Set());
+  return models.map((model) => {
+    const video = modelToLive(model);
+    const age = modelAge(model);
+    // Sem idade = ao vivo ou agendado; o painel "ao vivo" cuida desses.
+    return video && age && !modelIsLive(model) ? { ...video, publishedAt: null, when: age.label, age: age.seconds } : null;
+  }).filter(Boolean);
+}
+
+async function fetchChannelVideos() {
+  const pages = await Promise.allSettled(['streams', 'videos'].map((tab) => fetchText(`${CHANNEL_BASE_URL}/${tab}?hl=pt-BR&gl=BR`, 'text/html,application/xhtml+xml')));
+  const seen = new Set();
+  return pages.flatMap((page) => (page.status === 'fulfilled' ? parseChannelPage(page.value) : []))
+    .sort((a, b) => a.age - b.age)
+    .filter((video) => !seen.has(video.id) && seen.add(video.id))
+    .slice(0, 6)
+    .map(({ age, ...video }) => video);
+}
+
+// Feed RSS primeiro (traz a data exata); páginas do canal se ele falhar ou vier vazio.
+async function fetchVideos() {
+  try {
+    const videos = parseFeed(await fetchText(FEED_URL, 'application/atom+xml,application/xml,text/xml;q=0.9,*/*;q=0.8'));
+    if (videos.length) return videos;
+  } catch (_error) { /* usa a reserva */ }
+  const videos = await fetchChannelVideos();
+  if (!videos.length) throw new Error('Não foi possível obter os vídeos do canal.');
+  return videos;
+}
+
 async function fetchLiveWithApiKey(apiKey) {
   const url = new URL('https://www.googleapis.com/youtube/v3/search');
   url.searchParams.set('part', 'snippet');
@@ -226,7 +271,7 @@ module.exports = async function youtubeHandler(req, res) {
   if (part === 'videos') {
     let feedAvailable = true;
     let videos = [];
-    try { videos = parseFeed(await fetchText(FEED_URL, 'application/atom+xml,application/xml,text/xml;q=0.9,*/*;q=0.8')); } catch (_error) { feedAvailable = false; }
+    try { videos = await fetchVideos(); } catch (_error) { feedAvailable = false; }
     return sendJson(res, { videos, feedAvailable, checkedAt: new Date().toISOString() }, feedAvailable ? videosCache : 'public, s-maxage=30');
   }
 
@@ -240,12 +285,12 @@ module.exports = async function youtubeHandler(req, res) {
   }
 
   const [feedResult, liveResult] = await Promise.allSettled([
-    fetchText(FEED_URL, 'application/atom+xml,application/xml,text/xml;q=0.9,*/*;q=0.8'),
+    fetchVideos(),
     checkLive()
   ]);
   const feedAvailable = feedResult.status === 'fulfilled';
   const liveCheck = liveResult.status === 'fulfilled' ? liveResult.value : { available: false, live: null };
-  const videos = feedAvailable ? parseFeed(feedResult.value) : [];
+  const videos = feedAvailable ? feedResult.value : [];
   return sendJson(res, {
     videos,
     feedAvailable,
@@ -254,3 +299,5 @@ module.exports = async function youtubeHandler(req, res) {
     checkedAt: new Date().toISOString()
   }, liveCache);
 };
+
+module.exports.fetchChannelVideos = fetchChannelVideos;

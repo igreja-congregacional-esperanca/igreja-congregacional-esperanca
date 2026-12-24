@@ -112,6 +112,14 @@ footer p{margin:0 0 8px}
 .card[hidden]{display:none}
 article .ref a{color:inherit}
 article .ref a:hover{color:var(--accent)}
+article:has(+.post-end){padding-bottom:8px}
+.post-end{max-width:680px;margin:0 auto;padding-bottom:40px}
+.post-end .share{display:inline-block;margin:0 0 28px}
+.post-nav{display:flex;flex-wrap:wrap;gap:12px;margin:0 0 28px}
+.post-nav a{flex:1 1 240px;display:flex;flex-direction:column;gap:4px;border:1px solid var(--line);border-radius:14px;padding:14px 18px;background:var(--surface);color:var(--text)}
+.post-nav a:hover{border-color:var(--accent)}.post-nav small{color:var(--accent);font-weight:600}.post-nav .next{text-align:right}
+.invite{background:var(--accent-soft);border-radius:14px;padding:22px 24px}
+.invite h2{font-size:22px;margin:0 0 10px}.invite ul{margin:0 0 10px;padding-left:18px}.invite p{margin:0;color:var(--muted);font-size:15px}.invite a{color:var(--accent);font-weight:600}
 .ref-go{display:inline-block;margin-left:8px;font:500 13px Inter,system-ui,sans-serif;color:var(--accent);white-space:nowrap}
 .book-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
 .chapter-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(54px,1fr));gap:8px}

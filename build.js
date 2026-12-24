@@ -144,7 +144,7 @@ const logoName = 'logo-simbolo.' + hash(fs.readFileSync(path.join(ROOT, 'logo-si
 
 const NAV = [['/', 'Início', 'inicio'], ['/texto-base/', 'Texto-base', 'texto-base'], ['/devocionais/', 'Devocionais', 'devocionais'], ['/videos/', 'Vídeos', 'videos'], ['/eventos/', 'Eventos', 'eventos'], ['/biblia/', 'Bíblia', 'biblia'], ['/#sobre', 'Sobre', 'sobre']];
 const crumb = (label) => `<div class="crumb"><a href="/">Início</a> › ${label}</div>`;
-const card = (p, h = 'h3') => `<a class="card" href="/devocionais/${p.slug}/" data-cat="${esc(p.cat)}"><span class="tag">${esc(p.cat)}</span><${h}>${esc(p.title)}</${h}><p>${esc(p.paragraphs[0].slice(0, 110))}…</p><div class="meta">${esc(p.author)} · ${fmt(p.date)}</div></a>`;
+const card = (p, h = 'h3') => `<a class="card" href="/devocionais/${p.slug}/" data-cat="${esc(p.cat)}"><span class="tag">${esc(p.cat)}</span><${h}>${esc(p.title)}</${h}><p>${esc(clip(p.paragraphs[0], 110))}</p><div class="meta">${esc(p.author)} · ${fmt(p.date)}</div></a>`;
 
 function youtubeCard(v) {
   const id = v.id, title = esc(v.title || 'Vídeo recente');
@@ -199,10 +199,25 @@ addPage({
   url: '/devocionais/', active: 'devocionais', title: 'Devocionais · ' + SHORT_BRAND, desc: 'Devocionais semanais da Igreja Evangélica Congregacional Conjunto Esperança, em Fortaleza: palavras curtas, fundamentadas nas Escrituras, para alimentar a sua fé.',
   body: `${crumb('Devocionais')}<h1 class="page-title">Devocionais</h1><p class="lead">Palavras curtas para alimentar a sua fé a cada semana.${SITE ? ' <a href="/feed.xml">Assinar por RSS</a>' : ''}</p><div class="busca" id="busca" hidden><input type="search" id="q" placeholder="Buscar nos devocionais…" aria-label="Buscar nos devocionais" autocomplete="off"></div><div class="filters" hidden>${cats.map((c, i) => `<button type="button" class="${i === 0 ? 'on' : ''}" data-c="${esc(c)}">${esc(c)}</button>`).join('')}</div><p id="q-none" class="lead" hidden>Nenhum devocional encontrado para essa busca.</p><div class="grid">${posts.map((p) => card(p, 'h2')).join('')}</div>`
 });
-posts.forEach((p) => addPage({
+// Fim de cada devocional: compartilhar, anterior/próximo, convite ao culto e "Leia também".
+// `posts` está do mais novo para o mais antigo.
+function postFooter(p, i) {
+  const older = posts[i + 1], newer = posts[i - 1];
+  const share = SITE ? `<a class="btn share" href="https://wa.me/?text=${encodeURIComponent(p.title + ' — ' + SITE + '/devocionais/' + p.slug + '/')}" target="_blank" rel="noopener noreferrer">Compartilhar no WhatsApp</a>` : '';
+  const navLink = (post, label, cls) => post ? `<a class="${cls}" href="/devocionais/${post.slug}/"><small>${label}</small><span>${esc(post.title)}</span></a>` : '';
+  const cultos = events.filter((e) => e.agenda).map((e) => `<li><strong>${esc(e.dia)}</strong> · ${esc(e.titulo)} · ${esc(e.detalhe.split(' · ')[0])}</li>`).join('');
+  const others = posts.filter((o) => o !== p && o !== older && o !== newer);
+  const related = others.filter((o) => o.cat === p.cat).concat(others.filter((o) => o.cat !== p.cat)).slice(0, 2);
+  return `<div class="post-end">${share}` +
+    `<div class="post-nav" role="navigation" aria-label="Outros devocionais">${navLink(older, '← Anterior', 'prev')}${navLink(newer, 'Próximo →', 'next')}</div>` +
+    `<aside class="invite"><h2>Venha cultuar conosco</h2><ul>${cultos}</ul><p>${esc(CHURCH.street)} — Conjunto Esperança, ${esc(CHURCH.city)}. <a href="/eventos/#como-chegar">Como chegar →</a></p></aside>` +
+    (related.length ? `<section><div class="sec"><h2>Leia também</h2></div><div class="grid">${related.map((o) => card(o)).join('')}</div></section>` : '') +
+    `</div>`;
+}
+posts.forEach((p, i) => addPage({
   url: `/devocionais/${p.slug}/`, active: 'devocionais', title: `${p.title} · Devocional · ${SHORT_BRAND}`, desc: clip(p.paragraphs.slice(0, 2).join(' '), 155),
   article: { date: p.date, updated: p.updated, author: p.author, cat: p.cat },
-  body: `<article><a class="back" href="/devocionais/">← Todos os devocionais</a><div style="margin-top:22px"><span class="tag">${esc(p.cat)}</span></div><h1>${esc(p.title)}</h1><div class="meta" style="margin-bottom:6px">${esc(p.author)} · ${fmt(p.date)}</div><div class="ref">${refHtml(p.ref)}</div>${p.paragraphs.map((x) => `<p>${esc(x)}</p>`).join('')}</article>`
+  body: `<article><a class="back" href="/devocionais/">← Todos os devocionais</a><div style="margin-top:22px"><span class="tag">${esc(p.cat)}</span></div><h1>${esc(p.title)}</h1><div class="meta" style="margin-bottom:6px">${esc(p.author)} · ${fmt(p.date)}</div><div class="ref">${refHtml(p.ref)}</div>${p.paragraphs.map((x) => `<p>${esc(x)}</p>`).join('')}</article>` + postFooter(p, i)
 }));
 addPage({
   url: '/videos/', active: 'videos', title: 'Vídeos · ' + SHORT_BRAND, desc: 'Assista às mensagens, cultos e transmissões ao vivo da Igreja Evangélica Congregacional Conjunto Esperança, em Fortaleza.',
